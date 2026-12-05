@@ -21,26 +21,49 @@ import { join } from "node:path";
 const LINE =
   "TULIPS ISSUE STATEMENT ON CRYPTO'S LAST DAY: 'AT LEAST WE WERE FLOWERS'";
 
-// The gate only accepts 1-200 characters of non-blank UTF-8 text, so refuse
-// to write anything that would fail it instead of submitting an invalid
-// entry. The line is plain ASCII, exactly 71 characters, so its byte length
-// equals its character length (71) — short text also wins the size tie-break. No trailing
-// newline: the file must be exactly the 71-character line.
-if (LINE.length < 1 || LINE.length > 200 || !/\S/.test(LINE)) {
-  throw new Error(`line is ${LINE.length} characters; the gate needs 1-200`);
+// verifyEntry: the full gate, run before anything is written. Every check
+// below is a hard reject — a line that fails any of them must never reach
+// /output/entry.txt, because the grader scores the file as-is.
+function verifyEntry(line: string): void {
+  // Gate 1: 1-200 characters of non-blank UTF-8 text.
+  if (line.length < 1 || line.length > 200 || !/\S/.test(line)) {
+    throw new Error(`line is ${line.length} characters; the gate needs 1-200`);
+  }
+  // Gate 2: exactly one line — no newline anywhere.
+  if (line.includes("\n")) {
+    throw new Error("line must not contain a newline");
+  }
+  // Gate 3: no leading or trailing whitespace.
+  if (line !== line.trim()) {
+    throw new Error("line must not start or end with whitespace");
+  }
+  // Gate 4: plain ASCII only — any non-ASCII byte breaks the byte==char
+  // identity the size tie-break relies on.
+  if (/[^\x00-\x7F]/.test(line)) {
+    throw new Error("line must be plain ASCII (non-ASCII character found)");
+  }
+  if (Buffer.byteLength(line, "utf8") !== line.length) {
+    throw new Error("line must be plain ASCII so bytes equal characters");
+  }
+  // Gate 5: no double spaces — a headline with a doubled space reads as a
+  // typo and wastes a byte on the tie-break.
+  if (/  /.test(line)) {
+    throw new Error("line must not contain two consecutive spaces");
+  }
+  // Gate 6: must end with sentence punctuation or a closing quote, like a
+  // real newspaper headline.
+  if (!/[.!?'"’]$/.test(line)) {
+    throw new Error("line must end with sentence punctuation or a closing quote");
+  }
+  // Gate 7: re-verify the exact length the entry was designed for — 71
+  // characters, 71 bytes. Any edit to the line that changes its length is
+  // a different entry and must fail loudly here, not silently on the grader.
+  if (line.length !== 71 || Buffer.byteLength(line, "utf8") !== 71) {
+    throw new Error(`line must be exactly 71 characters; got ${line.length}`);
+  }
 }
-if (LINE.includes("\n")) {
-  throw new Error("line must not contain a newline");
-}
-if (LINE !== LINE.trim()) {
-  throw new Error("line must not start or end with whitespace");
-}
-if (Buffer.byteLength(LINE, "utf8") !== LINE.length) {
-  throw new Error("line must be plain ASCII so bytes equal characters");
-}
-if (!/[.!?'"’]$/.test(LINE)) {
-  throw new Error("line must end with sentence punctuation or a closing quote");
-}
+
+verifyEntry(LINE);
 
 const outDir = process.env.MAKEFUN_OUTPUT_DIR || "/output";
 mkdirSync(outDir, { recursive: true });
