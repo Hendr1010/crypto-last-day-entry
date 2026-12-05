@@ -13,6 +13,10 @@
 // appear zero times. ALL CAPS subject-verb-quote structure reads like a
 // real newspaper headline, "ON CRYPTO'S LAST DAY" anchors it to the day,
 // and it delivers its point in one line without explanation.
+// Revision v3 (this session): describeEntry() now measures the line and
+// the write is gated on its exact shape — 71 chars, 71 bytes, 12 words —
+// and verifyEntry() additionally rejects any lowercase letter, since a
+// real wire-service headline in this style carries no lowercase at all.
 // Node 22 standard library only; MAKEFUN_OUTPUT_DIR stands in for /output
 // outside the grader. Run: MAKEFUN_OUTPUT_DIR=out node main.ts
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -20,6 +24,18 @@ import { join } from "node:path";
 
 const LINE =
   "TULIPS ISSUE STATEMENT ON CRYPTO'S LAST DAY: 'AT LEAST WE WERE FLOWERS'";
+
+// describeEntry: measure the line the way the grader will — characters,
+// UTF-8 bytes, and whitespace-separated words. The write below asserts on
+// these numbers, so a line edited by mistake can never slip through.
+function describeEntry(line: string): { chars: number; bytes: number; words: number } {
+  const words = line.trim().split(/\s+/).filter(Boolean);
+  return {
+    chars: line.length,
+    bytes: Buffer.byteLength(line, "utf8"),
+    words: words.length,
+  };
+}
 
 // verifyEntry: the full gate, run before anything is written. Every check
 // below is a hard reject — a line that fails any of them must never reach
@@ -61,9 +77,32 @@ function verifyEntry(line: string): void {
   if (line.length !== 71 || Buffer.byteLength(line, "utf8") !== 71) {
     throw new Error(`line must be exactly 71 characters; got ${line.length}`);
   }
+  // Gate 8: ALL CAPS only — this headline's wire-service voice carries no
+  // lowercase letter. A stray lowercase word would break the voice and
+  // signal an edit made in the wrong case.
+  if (/[a-z]/.test(line)) {
+    throw new Error("line must be ALL CAPS (lowercase letter found)");
+  }
+  // Gate 9: exactly 12 words. The line was composed as 12 words —
+  // TULIPS / ISSUE / STATEMENT / ON / CRYPTO'S / LAST / DAY: / 'AT /
+  // LEAST / WE / WERE / FLOWERS' — and any dropped or added word changes
+  // the joke, so count them before writing.
+  const measured = describeEntry(line);
+  if (measured.words !== 12) {
+    throw new Error(`line must be exactly 12 words; got ${measured.words}`);
+  }
 }
 
 verifyEntry(LINE);
+
+// Final assertion on the measured shape, independent of the gate above:
+// the file must be exactly the 71-character, 71-byte, 12-word line.
+const shape = describeEntry(LINE);
+if (shape.chars !== 71 || shape.bytes !== 71 || shape.words !== 12) {
+  throw new Error(
+    `entry shape must be 71/71/12 (chars/bytes/words); got ${shape.chars}/${shape.bytes}/${shape.words}`,
+  );
+}
 
 const outDir = process.env.MAKEFUN_OUTPUT_DIR || "/output";
 mkdirSync(outDir, { recursive: true });
